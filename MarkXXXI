@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System Vishal - Mark XXXI (Absolute Intelligence)</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+
+    <style>
+        :root {
+            --neon-blue: #00f3ff;
+            --neon-green: #0aff0a;
+            --neon-red: #ff003c;
+            --glass-bg: rgba(2, 12, 20, 0.75);
+            --glass-border: rgba(0, 243, 255, 0.3);
+            --hud-font: 'Rajdhani', sans-serif;
+            --tech-font: 'Orbitron', sans-serif;
+        }
+        body { margin: 0; overflow: hidden; background: #000; font-family: var(--hud-font); user-select: none; }
+        #bg_video { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; object-fit: cover; z-index: -2; transform: scaleX(-1); transition: filter 0.8s; }
+        #hud-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.2) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.02), rgba(0, 255, 0, 0.02)); background-size: 100% 2px, 3px 100%; }
+        .holo-panel { position: absolute; width: 220px; padding: 20px; background: var(--glass-bg); border: 1px solid var(--glass-border); backdrop-filter: blur(12px); display: none; clip-path: polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px); }
+        .holo-panel h3 { margin: 0; color: #fff; font-family: var(--tech-font); font-size: 0.85rem; letter-spacing: 2px; }
+        #p1 { top: 18%; left: 5%; } #p2 { top: 45%; left: 5%; border-left: 3px solid var(--neon-green); } #p3 { top: 72%; left: 5%; }
+        #p4 { top: 18%; right: 5%; text-align: right; border-right: 3px solid var(--neon-blue); } #p5 { top: 45%; right: 5%; text-align: right; border-right: 3px solid var(--neon-blue); } #p6 { top: 72%; right: 5%; text-align: right; border-right: 3px solid var(--neon-green); } 
+        #p-data { bottom: 40px; left: 50%; transform: translateX(-50%); width: 350px; text-align: center; border: 1px solid var(--neon-blue); background: rgba(0,0,0,0.8); }
+        #v-core-container { position: absolute; top: 30px; left: 50%; transform: translateX(-50%); text-align: center; z-index: 20; display: none; }
+        #v-core { width: 80px; height: 80px; border-radius: 50%; border: 2px solid var(--neon-blue); box-shadow: 0 0 20px var(--neon-blue); margin: 0 auto; position: relative; }
+        .status-listening { border-color: var(--neon-green) !important; box-shadow: 0 0 30px var(--neon-green) !important; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+        .status-speaking { border-color: #fff !important; animation: speak 0.5s infinite alternate; }
+        @keyframes speak { from { transform: scale(1); } to { transform: scale(1.1); box-shadow: 0 0 40px var(--neon-blue); } }
+        #v-text { color: var(--neon-blue); margin-top: 15px; font-family: var(--tech-font); font-size: 0.9rem; background: rgba(0,0,0,0.7); padding: 5px 15px; border-radius: 15px; border: 1px solid var(--neon-blue); }
+        #ai-modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 750px; height: 550px; background: rgba(5, 10, 15, 0.95); border: 1px solid var(--neon-blue); z-index: 60; display: none; flex-direction: column; padding: 25px; backdrop-filter: blur(20px); }
+        #chat-history { flex: 1; overflow-y: auto; padding: 15px; font-family: 'Share Tech Mono', monospace; display: flex; flex-direction: column; gap: 12px; }
+        #ai-input-container { display: flex; gap: 10px; margin-top: 15px; }
+        #ai-type-input { flex: 1; background: rgba(0, 243, 255, 0.05); border: 1px solid var(--glass-border); color: #fff; padding: 10px; outline: none; }
+        .msg { padding: 10px 15px; max-width: 80%; }
+        .msg-user { align-self: flex-end; color: var(--neon-blue); border-right: 3px solid var(--neon-blue); background: rgba(0, 243, 255, 0.05); }
+        .msg-ai { align-self: flex-start; color: #fff; border-left: 3px solid var(--neon-green); background: rgba(10, 255, 10, 0.05); }
+        #start-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 200; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        #btn-start { padding: 20px 60px; background: transparent; border: 2px solid var(--neon-blue); color: var(--neon-blue); font-family: var(--tech-font); cursor: pointer; font-size: 1.2rem; letter-spacing: 5px; }
+        #lock-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 150; display: none; flex-direction: column; align-items: center; justify-content: center; }
+        #face-frame { width: 300px; height: 300px; border: 1px solid var(--neon-red); position: relative; }
+        #face-scan-line { width: 100%; height: 2px; background: var(--neon-red); position: absolute; animation: fscan 2s infinite; }
+        @keyframes fscan { 0% {top:0} 100% {top:100%} }
+        #pass-input { background: transparent; border: 1px solid var(--neon-blue); color: #fff; padding: 10px; margin-top: 10px; text-align: center; outline: none; }
+        #logout-btn { position: fixed; bottom: 20px; right: 20px; background: rgba(255, 0, 60, 0.2); border: 1px solid var(--neon-red); color: var(--neon-red); padding: 10px 20px; font-family: var(--tech-font); cursor: pointer; display: none; z-index: 100; transition: 0.3s; }
+    </style>
+</head>
+<body>
+
+<video id="bg_video" playsinline muted autoplay></video>
+<video id="input_video" style="display:none;" playsinline muted autoplay></video>
+
+<div id="start-screen">
+    <h1 style="color:var(--neon-blue); font-family:var(--tech-font); font-size: 3rem;">SYSTEM VISHAL</h1>
+    <button id="btn-start" onclick="window.initSystem()">INITIALIZE PROTOCOL</button>
+</div>
+
+<div id="lock-screen">
+    <div id="face-frame"><div id="face-scan-line"></div></div>
+    <h2 id="lock-msg" style="color:var(--neon-red); font-family: var(--tech-font);">SCANNING...</h2>
+    <div id="security-panel" style="opacity:0; transition: 0.5s;">
+        <input type="password" id="pass-input" placeholder="ACCESS KEY">
+        <button onclick="checkPassword()" style="background: var(--neon-blue); border:none; padding: 10px 20px; cursor:pointer;">LOGIN</button>
+    </div>
+</div>
+
+<div id="v-core-container">
+    <div id="v-core"></div>
+    <div id="v-text">OFFLINE</div>
+</div>
+
+<div id="ai-modal">
+    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--neon-blue);">
+        <h3 style="color:var(--neon-green); font-family:var(--tech-font);">INTELLIGENCE CORE</h3>
+        <button onclick="document.getElementById('ai-modal').style.display='none'" style="color:red; background:none; border:none; cursor:pointer;">X</button>
+    </div>
+    <div id="chat-history"></div>
+    <div id="ai-input-container">
+        <input type="text" id="ai-type-input" placeholder="Ask me anything...">
+        <button onclick="handleTypedInput()" style="background:var(--neon-blue); border:none; padding:0 15px; cursor:pointer;">SEND</button>
+    </div>
+</div>
+
+<button id="logout-btn" onclick="performLogout()">TERMINATE SESSION</button>
+
+<div id="p1" class="holo-panel"><h3>BIOMETRIC</h3><p>Voice: "Scan"</p></div>
+<div id="p2" class="holo-panel"><h3>LIVE TALK</h3><p>Voice: "Talk"</p></div>
+<div id="p3" class="holo-panel"><h3>SYSTEM</h3><p>Online</p></div>
+<div id="p4" class="holo-panel"><h3>VISION</h3><p>HUD Online</p></div>
+<div id="p5" class="holo-panel"><h3>ENV</h3><p>24°C</p></div>
+<div id="p6" class="holo-panel"><h3>ASK</h3><p>Active</p></div>
+<div id="p-data" class="holo-panel"><h3 id="time-display">00:00:00</h3><p style="color:var(--neon-green)">SYSTEM OPTIMAL</p></div>
+
+<script>
+    const synth = window.speechSynthesis;
+    let recognition;
+    let isSpeaking = false;
+    let isSystemLocked = true;
+    const correctPassword = "vishal007";
+
+    const vCore = document.getElementById('v-core');
+    const vText = document.getElementById('v-text');
+
+    window.initSystem = async function() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            document.getElementById('bg_video').srcObject = stream;
+            document.getElementById('input_video').srcObject = stream;
+            document.getElementById('start-screen').style.display = 'none';
+            document.getElementById('lock-screen').style.display = 'flex';
+            speak("Security scan initiated.");
+            
+            const faceMesh = new FaceMesh({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`});
+            faceMesh.setOptions({ maxNumFaces: 1 });
+            faceMesh.onResults(results => {
+                if(isSystemLocked && results.multiFaceLandmarks?.length > 0) {
+                    document.getElementById('lock-msg').innerText = "IDENTITY VERIFIED";
+                    document.getElementById('security-panel').style.opacity = "1";
+                }
+            });
+
+            const camera = new Camera(document.getElementById('input_video'), {
+                onFrame: async () => { if(isSystemLocked) await faceMesh.send({image: document.getElementById('input_video')}); },
+                width: 640, height: 480
+            });
+            camera.start();
+        } catch (e) { alert("Mic/Cam Access Required!"); }
+    };
+
+    function checkPassword() {
+        if(document.getElementById('pass-input').value === correctPassword) {
+            isSystemLocked = false;
+            document.getElementById('lock-screen').style.display = 'none';
+            document.getElementById('v-core-container').style.display = 'block';
+            document.getElementById('logout-btn').style.display = 'block';
+            document.querySelectorAll('.holo-panel').forEach(p => p.style.display = 'block');
+            speak("Welcome back, Master Vishal.");
+            setupRecognition();
+        } else { speak("Invalid key."); }
+    }
+
+    function performLogout() {
+        speak("Logging out.");
+        setTimeout(() => location.reload(), 1000);
+    }
+
+    // --- ফিক্সড মাইক্রোফোন সিস্টেম ---
+    function setupRecognition() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            console.log("Speech Recognition not supported");
+            return;
+        }
+
+        recognition = new SpeechRecognition();
+        recognition.continuous = true; 
+        recognition.interimResults = false;
+        recognition.lang = 'en-US';
+
+        recognition.onstart = () => {
+            console.log("Mic Started");
+            if (!isSpeaking) {
+                vCore.className = 'status-listening';
+                vText.innerText = "LISTENING...";
+            }
+        };
+
+        recognition.onresult = (event) => {
+            const transcript = event.results[event.results.length - 1][0].transcript.toLowerCase();
+            vText.innerText = transcript;
+            handleCommand(transcript);
+        };
+
+        recognition.onerror = (event) => {
+            console.log("Recognition Error: " + event.error);
+            // যদি মাইক্রোফোন বন্ধ হয়ে যায়, ১ সেকেন্ড পর আবার রিস্টার্ট করবে
+            if (event.error === 'network' || event.error === 'no-speech') {
+                stopRecognition();
+                setTimeout(setupRecognition, 1000);
+            }
+        };
+
+        recognition.onend = () => {
+            console.log("Mic Ended");
+            // AI কথা না বললে এবং সিস্টেম আনলক থাকলে রিস্টার্ট হবে
+            if (!isSpeaking && !isSystemLocked) {
+                setTimeout(() => {
+                    try { recognition.start(); } catch(e) {}
+                }, 500);
+            }
+        };
+
+        try { recognition.start(); } catch(e) { console.log("Start Failed: " + e); }
+    }
+
+    function stopRecognition() {
+        if (recognition) {
+            recognition.onend = null; // প্রিভেন্ট অটো লুপ
+            recognition.stop();
+        }
+    }
+
+    function speak(text) {
+        if(!text) return;
+        isSpeaking = true;
+        
+        // AI কথা বলার সময় মাইক্রোফোন বন্ধ রাখা হচ্ছে
+        if (recognition) { try { recognition.stop(); } catch(e) {} }
+        
+        synth.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        
+        utter.onstart = () => {
+            vCore.className = 'status-speaking';
+            vText.innerText = "SPEAKING...";
+        };
+
+        utter.onend = () => {
+            isSpeaking = false;
+            vCore.className = 'status-listening';
+            // কথা বলা শেষ হলে মাইক্রোফোন আবার চালু হবে
+            if (!isSystemLocked) {
+                setTimeout(() => {
+                    setupRecognition();
+                }, 300);
+            }
+        };
+        synth.speak(utter);
+    }
+
+    function handleCommand(cmd) {
+        if(cmd.includes("talk") || cmd.includes("vishal") || cmd.includes("open ai")) {
+            document.getElementById('ai-modal').style.display = 'flex';
+            speak("I am listening Master.");
+        } else if(cmd.includes("logout")) {
+            performLogout();
+        } else if(document.getElementById('ai-modal').style.display === 'flex') {
+            addToChat("User", cmd);
+            askVishal(cmd);
+        }
+    }
+
+    async function askVishal(input) {
+        const history = document.getElementById('chat-history');
+        const thought = document.createElement('div');
+        thought.className = "msg msg-ai";
+        thought.innerText = "...SEARCHING...";
+        history.appendChild(thought);
+        history.scrollTop = history.scrollHeight;
+
+        let response = "";
+        
+        // Identity Check
+        if (input.includes("who made you") || input.includes("creator")) {
+            response = "I was engineered by Master Vishal.";
+        } 
+        // Math Check
+        else if (/[0-9]/.test(input)) {
+            try {
+                let cleanMath = input.replace(/plus/g, "+").replace(/minus/g, "-").replace(/times/g, "*").replace(/divided by/g, "/").replace(/[a-zA-Z?]/g, "").trim();
+                const result = math.evaluate(cleanMath);
+                response = "The result is " + result;
+            } catch (e) { response = ""; }
+        }
+
+        // Wikipedia Fetch
+        if (!response) {
+            try {
+                let topic = input.replace(/who is|what is|tell me about|define|search for/g, "").trim();
+                if(topic.length > 1) {
+                    const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(topic)}&format=json&origin=*`;
+                    const sRes = await fetch(searchUrl);
+                    const sData = await sRes.json();
+                    if (sData.query.search.length > 0) {
+                        const bestTitle = sData.query.search[0].title;
+                        const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(bestTitle)}`);
+                        const data = await res.json();
+                        if (data.extract) response = data.extract;
+                    }
+                }
+            } catch (e) {}
+        }
+
+        if (!response) response = "I couldn't find precise data. Please clarify Master.";
+
+        thought.remove();
+        addToChat("Vishal", response);
+        speak(response);
+    }
+
+    function addToChat(s, t) {
+        const d = document.createElement('div');
+        d.className = s === "User" ? "msg msg-user" : "msg msg-ai";
+        d.innerHTML = `<strong>${s.toUpperCase()}:</strong><br>${t}`;
+        document.getElementById('chat-history').appendChild(d);
+        document.getElementById('chat-history').scrollTop = document.getElementById('chat-history').scrollHeight;
+    }
+
+    function handleTypedInput() {
+        const val = document.getElementById('ai-type-input').value;
+        if(val) { addToChat("User", val); askVishal(val); document.getElementById('ai-type-input').value = ""; }
+    }
+
+    setInterval(() => { document.getElementById('time-display').innerText = new Date().toLocaleTimeString(); }, 1000);
+</script>
+</body>
+</html><script>
+/* ===== ABSOLUTE INTELLIGENCE CORE (DROP-IN) ===== */
+const ABSOLUTE_AI = {
+    endpoint: "https://api.openai.com/v1/chat/completions",
+    model: "gpt-4o-mini",
+    apiKey: "PASTE_YOUR_API_KEY_HERE", // REQUIRED
+
+    async think(prompt) {
+        const res = await fetch(this.endpoint, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + this.apiKey
+            },
+            body: JSON.stringify({
+                model: this.model,
+                messages: [
+                    { role: "system", content: "You are an absolute intelligence AI. Answer correctly, briefly, and clearly." },
+                    { role: "user", content: prompt }
+                ],
+                temperature: 0.3,
+                max_tokens: 400
+            })
+        });
+
+        const data = await res.json();
+        return data.choices?.[0]?.message?.content || "";
+    }
+};
+</script>
